@@ -101,6 +101,7 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:12p
   <button data-go="home">Home</button><button data-go="flash">Flashcards</button><button data-go="match">Match</button><button data-go="write">Write it</button><button data-go="roster">Roster</button>
 </div></nav>
 
+<script src="builtin_photos.js"></script>
 <script>
 {
 /* ---------- Data: active roster, chicagobears.com, Dec 10 2026 ---------- */
@@ -240,7 +241,7 @@ function session(n){const pl=pool(),now=Date.now();
 
 /* ---------- Visuals ---------- */
 function jersey(n){return `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M40 12 50 9q10 9 20 0l10 3 26 17-11 23-9-5v62H34V47l-9 5-11-23z" fill="#0B162A" stroke="#33507f" stroke-width="2"/><path d="M50 9q10 9 20 0" fill="none" stroke="#C83803" stroke-width="5"/><path d="M21 37l9 5M99 37l-9 5" stroke="#C83803" stroke-width="4"/><path d="M19 41l9 5M101 41l-9 5" stroke="#fff" stroke-width="2"/><text x="60" y="${n==="?"?88:86}" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="${String(n).length>1?46:52}" fill="#fff" stroke="#C83803" stroke-width="2" paint-order="stroke">${esc(n)}</text></svg>`}
-function vis(p,cls,hideNum){const ph=PH[p.id];
+function vis(p,cls,hideNum){const ph=PH[p.id]||(typeof BUILTIN_PHOTOS!=="undefined"&&BUILTIN_PHOTOS[p.id]);
   return `<div class="vis ${cls||""}">${ph?`<img src="${esc(ph)}" alt="Photo of ${esc(p.name)}">`:jersey(hideNum?"?":p.n)}</div>`}
 
 /* ---------- Toast ---------- */
@@ -257,7 +258,7 @@ function go(v){view=v;
 let tip=Math.floor(Math.random()*TEAM.length),spot=null,reset=0;
 function home(){
   const pl=pool(),sl=startersLearned(),due=pl.filter(p=>needs(p.id)),fresh=pl.filter(p=>!pr(p.id).seen).length;
-  const photos=pl.filter(p=>PH[p.id]).length,un=unlocked(),lrn=pl.filter(p=>learned(p.id)).length;
+  const photos=pl.filter(p=>hasPhoto(p)).length,un=unlocked(),lrn=pl.filter(p=>learned(p.id)).length;
   if(!spot||!pl.includes(spot))spot=pl[Math.floor(Math.random()*pl.length)];
   $("#main").innerHTML=`
   <section class="card">
@@ -289,7 +290,7 @@ function home(){
 
 /* Flashcards */
 let F=null;
-function pickKind(p,kinds){const k=kinds.slice();if(PH[p.id])k.push("face","face");return k[Math.floor(Math.random()*k.length)]}
+function pickKind(p,kinds){const k=kinds.slice();if(hasPhoto(p))k.push("face","face");return k[Math.floor(Math.random()*k.length)]}
 function flashView(){
   if(!F||F.i>=F.q.length&&F.done){F={q:session(12),i:0,shown:false,right:0,done:false};F.kind=pickKind(F.q[0],["num","name"])}
   if(F.i>=F.q.length){F.done=true;$("#main").innerHTML=`<section class="card" style="text-align:center"><h2 style="font-size:36px">Round done</h2><div class="stat" style="margin:10px 0">${F.right}<span> / ${F.q.length}</span></div><p class="lbl">${esc(TEAM[Math.floor(Math.random()*TEAM.length)])}</p><div class="row grow" style="margin-top:14px"><button class="pri" data-act="fnew">Another round</button><button data-go="home">Home</button></div></section>`;return}
@@ -303,11 +304,12 @@ function flashView(){
 
 /* Match */
 let M=null;
-function matchStart(type){const pl=pool(),src=type==="face"?pl.filter(p=>PH[p.id]):pl;
+const hasPhoto=p=>!!(PH[p.id]||(typeof BUILTIN_PHOTOS!=="undefined"&&BUILTIN_PHOTOS[p.id]));
+function matchStart(type){const pl=pool(),src=type==="face"?pl.filter(p=>hasPhoto(p)):pl;
   const pick=weakest(src,4).concat(shuffle(src)).filter((p,i,a)=>a.indexOf(p)===i).slice(0,6);
   M={type,ids:pick.map(p=>p.id),L:shuffle(pick.map(p=>p.id)),R:shuffle(pick.map(p=>p.id)),sl:null,sr:null,done:[],miss:[],t0:Date.now(),end:0}}
 function matchView(){
-  const faces=pool().filter(p=>PH[p.id]).length;
+  const faces=pool().filter(p=>hasPhoto(p)).length;
   if(!M||(M.type==="face"&&faces<6))matchStart("num");
   const fin=M.done.length===M.ids.length;
   $("#main").innerHTML=`<section class="card"><div class="chips"><button class="chip" data-act="mtype" data-v="num" aria-pressed="${M.type==="num"}">Number to name</button><button class="chip" data-act="mtype" data-v="face" aria-pressed="${M.type==="face"}" ${faces<6?"disabled":""}>Face to name</button></div>
@@ -349,7 +351,7 @@ function writeView(){if(!W)writeNext();const p=W.p,k=W.kind;
 /* Roster */
 let R={q:"",f:"starters"};
 function rosterList(){const q=norm(R.q);let list=R.f==="starters"?STARTLIST:P.slice().sort((a,b)=>a.n-b.n);
-  if(R.f==="review")list=list.filter(p=>needs(p.id));if(R.f==="nophoto")list=(unlocked()&&S.scope==="all"?list:STARTLIST).filter(p=>!PH[p.id]);
+  if(R.f==="review")list=list.filter(p=>needs(p.id));if(R.f==="nophoto")list=(unlocked()&&S.scope==="all"?list:STARTLIST).filter(p=>!hasPhoto(p));
   if(q)list=list.filter(p=>norm(p.name).includes(q)||String(p.n)===q||norm(p.col).includes(q));
   $("#plist").innerHTML=list.length?list.map(p=>{const s=status(p.id);return `<button class="prow" data-act="open" data-id="${p.id}">${vis(p,"sm")}<span class="n">${p.n}</span><span class="who">${esc(p.name)}<small>${esc(role(p))}</small></span><span class="pill ${s[1]}">${s[0]}</span></button>`}).join(""):`<p class="lbl">No players match.</p>`}
 function rosterView(){const f=[["starters","Starters"],["all","All 53"],["review","Needs review"],["nophoto","No photo"]];
@@ -370,7 +372,7 @@ function matchFile(fname){const base=fname.replace(/\.[^.]*$/,""),s=slug(base);
 function drawPend(){const o=$("#bulkOut");if(!o)return;
   if(!PEND.length){o.innerHTML="";return}
   const opts=P.slice().sort((a,b)=>(!!PH[a.id]-!!PH[b.id])||(!!b.slot-!!a.slot)||a.n-b.n)
-    .map(p=>`<option value="${p.id}">#${p.n} ${esc(p.name)}${PH[p.id]?" (has photo)":""}</option>`).join("");
+    .map(p=>`<option value="${p.id}">#${p.n} ${esc(p.name)}${hasPhoto(p)?" (has photo)":""}</option>`).join("");
   o.innerHTML=`<p class="lbl" style="margin:14px 0 6px">${PEND.length} photo${PEND.length>1?"s":""} need a name:</p><div class="list">${PEND.map((d,i)=>`<div class="prow" style="flex-wrap:wrap"><div class="vis sm"><img src="${esc(d)}" alt="Unmatched photo ${i+1}"></div>
     <select id="as${i}" aria-label="Player for photo ${i+1}" style="flex:1;min-height:44px;font-size:16px;border-radius:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 8px"><option value="">Pick player</option>${opts}</select>
     <button data-act="assign" data-i="${i}">Save</button><button class="miss" data-act="drop" data-i="${i}" aria-label="Discard photo ${i+1}">X</button></div>`).join("")}</div>`}
